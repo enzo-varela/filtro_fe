@@ -1,0 +1,72 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+
+#define PI 3.141592653589793
+#define NUM_DADOS 3
+
+typedef struct {
+    double x[2];
+    double y[2];
+    double b[3];
+    double a[2];
+} Filtro2Ordem;
+
+void calcular_coeficientes(Filtro2Ordem *f, double fc, double fs) {
+    double omega = 2.0 * PI * fc;
+    double T = 1.0 / fs;
+    double K = tan(omega * T / 2.0);
+    double Q = 0.7071;
+
+    double norm = 1.0 / (1.0 + K / Q + K * K);
+    f->b[0] = K * K * norm;
+    f->b[1] = 2.0 * f->b[0];
+    f->b[2] = f->b[0];
+    f->a[0] = 2.0 * (K * K - 1.0) * norm;
+    f->a[1] = (1.0 - K / Q + K * K) * norm;
+}
+
+double processar_filtro(Filtro2Ordem *f, double entrada) {
+    double saida = f->b[0] * entrada + f->b[1] * f->x[0] + f->b[2] * f->x[1] 
+                    - f->a[0] * f->y[0] - f->a[1] * f->y[1];
+
+    f->x[1] = f->x[0];
+    f->x[0] = entrada;
+    f->y[1] = f->y[0];
+    f->y[0] = saida;
+
+    return saida;
+}
+
+int main() {
+    double fs = 100.0;
+    double fc = 17.0;
+
+    Filtro2Ordem f_alt = {0}, f_pres = {0}, f_temp = {0};
+    
+    calcular_coeficientes(&f_alt, fc, fs);
+    calcular_coeficientes(&f_pres, fc, fs);
+    calcular_coeficientes(&f_temp, fc, fs);
+
+    double ent[NUM_DADOS], sai[NUM_DADOS];
+
+    FILE *arq_in = fopen("dados.txt", "r");
+    FILE *arq_out = fopen("saida.txt", "w");
+
+    if (!arq_in || !arq_out) return 1;
+
+    fprintf(arq_out, "ALTURA, PRESSAO, TEMP\n");
+
+    while (fscanf(arq_in, "%lf %lf %lf", &ent[0], &ent[1], &ent[2]) == NUM_DADOS) {
+        sai[0] = processar_filtro(&f_alt, ent[0]);
+        sai[1] = processar_filtro(&f_pres, ent[1]);
+        sai[2] = processar_filtro(&f_temp, ent[2]);
+
+        fprintf(arq_out, "%.7lf, %.7lf, %.7lf\n", sai[0], sai[1], sai[2]);
+    }
+
+    fclose(arq_in); 
+    fclose(arq_out);
+    
+    return 0;
+}
